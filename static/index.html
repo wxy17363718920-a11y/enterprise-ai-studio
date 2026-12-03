@@ -1,0 +1,509 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>企业级 Multi-Agent 多模态生成平台</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-100 min-h-screen flex flex-col">
+  <!-- 登录 / 注册弹窗 -->
+  <div id="studioLoginModal" class="hidden fixed inset-0 z-50 bg-slate-900/80 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-sm w-full p-6 space-y-4">
+      <div class="space-y-1.5">
+        <div class="font-bold text-slate-800 text-base">🚀 Multi-Agent 多模态营销交付工作台</div>
+        <div class="flex flex-wrap gap-1 text-[10px]">
+          <span class="bg-purple-50 text-purple-700 border border-purple-200 px-2 py-0.5 rounded-full">4-Agent 协同</span>
+          <span class="bg-amber-50 text-amber-800 border border-amber-200 px-2 py-0.5 rounded-full">《广告法》反思打回闭环</span>
+          <span class="bg-blue-50 text-blue-700 border border-blue-200 px-2 py-0.5 rounded-full">通义万相生图 & 视频分镜</span>
+        </div>
+      </div>
+      <div class="flex border-b text-sm font-semibold">
+        <button id="tabLoginBtn" onclick="switchAuthTab('login')" class="flex-1 pb-2.5 border-b-2 border-purple-600 text-purple-600">账号登录</button>
+        <button id="tabRegBtn" onclick="switchAuthTab('register')" class="flex-1 pb-2.5 text-slate-400">新用户注册 (送20积分)</button>
+      </div>
+      <div class="space-y-3 text-sm">
+        <input id="stUser" type="text" placeholder="用户名（2~32位）" class="w-full border rounded-xl px-3 py-2 text-base sm:text-sm" />
+        <input id="stPass" type="password" placeholder="密码（至少4位）" class="w-full border rounded-xl px-3 py-2 text-base sm:text-sm" onkeydown="if(event.key==='Enter') submitAuth()" />
+        <div id="stLoginErr" class="hidden text-xs text-red-600"></div>
+        <button id="authSubmitBtn" onclick="submitAuth()" class="w-full bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-xl font-medium">登录工作台</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 充值弹窗（爱发电扫码 + 订单核销 + 卡密兑换） -->
+  <div id="rechargeModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 backdrop-blur-sm flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl max-w-md w-full p-5 space-y-4 text-sm">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-slate-800">💎 积分充值中心</h3>
+        <button onclick="document.getElementById('rechargeModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-lg">✕</button>
+      </div>
+
+      <div class="bg-purple-50 border border-purple-200 rounded-xl p-3.5 space-y-2.5">
+        <div class="flex justify-between items-center">
+          <span class="font-semibold text-purple-900">方式 1：爱发电微信/支付宝赞助充值</span>
+          <span class="text-[11px] bg-purple-200/70 text-purple-900 px-2 py-0.5 rounded-full">¥9.9=100分 / ¥29.9=400分</span>
+        </div>
+        <p class="text-xs text-slate-600 leading-relaxed">
+          点击下方按钮前往爱发电赞助，<b>付款时在“留言/备注”里填您的用户名 (<span id="payHintUser" class="font-mono font-bold text-purple-700">-</span>)</b> 可自动秒到账；若忘填备注，复制爱发电订单号在下方核销即可：
+        </p>
+        <a id="ifdianLink" href="https://ifdian.net" target="_blank" class="block text-center bg-purple-600 hover:bg-purple-700 text-white py-2 rounded-xl text-xs font-medium">⚡ 前往爱发电扫码充值 ↗</a>
+        <div class="flex gap-2 pt-1">
+          <input id="ifdianOrderNo" type="text" placeholder="输入爱发电订单号 (out_trade_no)" class="flex-1 border rounded-xl px-3 py-1.5 text-xs bg-white" />
+          <button onclick="claimIffdian()" class="bg-slate-800 hover:bg-slate-700 text-white px-3 py-1.5 rounded-xl text-xs shrink-0">一键领取</button>
+        </div>
+      </div>
+
+      <div class="bg-slate-50 border rounded-xl p-3.5 space-y-2">
+        <div class="font-semibold text-slate-800 text-xs">方式 2：卡密 / 兑换码激活</div>
+        <div class="flex gap-2">
+          <input id="redeemInput" type="text" placeholder="输入兑换码如 ST-XXXX-XXXX" class="flex-1 border rounded-xl px-3 py-1.5 text-xs bg-white uppercase" />
+          <button onclick="redeemCode()" class="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-1.5 rounded-xl text-xs shrink-0">兑换</button>
+        </div>
+      </div>
+      <div id="rechargeMsg" class="hidden text-xs text-center font-medium py-1"></div>
+    </div>
+  </div>
+
+  <!-- 积分明细 & 管理员生成卡密弹窗 -->
+  <div id="ledgerModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-3 text-xs">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-slate-800 text-sm">📜 积分变动流水账本</h3>
+        <button onclick="document.getElementById('ledgerModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-base">✕</button>
+      </div>
+      <div id="ledgerList" class="max-h-72 overflow-y-auto space-y-1.5"></div>
+    </div>
+  </div>
+
+  <div id="adminCodeModal" class="hidden fixed inset-0 z-50 bg-slate-900/70 flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-xl max-w-md w-full p-5 space-y-3 text-xs">
+      <div class="flex justify-between items-center border-b pb-2">
+        <h3 class="font-bold text-slate-800 text-sm">🎁 管理员批量生成充值卡密</h3>
+        <button onclick="document.getElementById('adminCodeModal').classList.add('hidden')" class="text-slate-400 hover:text-slate-700 text-base">✕</button>
+      </div>
+      <div class="flex gap-2 items-center">
+        <label>面额积分:</label>
+        <input id="codeCredits" type="number" value="100" class="w-20 border rounded-lg px-2 py-1" />
+        <label>数量:</label>
+        <input id="codeCount" type="number" value="3" class="w-16 border rounded-lg px-2 py-1" />
+        <button onclick="createCodes()" class="flex-1 bg-blue-600 text-white py-1.5 rounded-lg font-medium">生成卡密</button>
+      </div>
+      <div id="generatedCodesBox" class="bg-slate-900 text-emerald-300 font-mono p-3 rounded-xl space-y-1 hidden"></div>
+    </div>
+  </div>
+
+  <!-- 顶部导航 -->
+  <header class="bg-slate-900 text-white px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 shadow">
+    <div class="flex items-center gap-2.5">
+      <div class="w-9 h-9 rounded-xl bg-gradient-to-br from-purple-500 to-pink-600 flex items-center justify-center font-bold">M</div>
+      <div>
+        <h1 class="font-semibold text-sm sm:text-base">Multi-Agent 多模态内容生成工作台</h1>
+        <p class="text-[11px] text-slate-400">4 Agents 协同 · 爱发电/卡密积分计费 · 失败自动退分</p>
+      </div>
+    </div>
+    <div class="flex items-center gap-2 text-xs">
+      <span id="userBadge" class="bg-slate-800 border border-slate-700 px-2.5 py-1 rounded-lg">👤 -</span>
+      <span onclick="openRecharge()" class="cursor-pointer bg-amber-500/20 text-amber-300 border border-amber-400/30 px-2.5 py-1 rounded-lg font-semibold hover:bg-amber-500/30">💎 <span id="creditBal">-</span> 积分</span>
+      <button onclick="openRecharge()" class="bg-purple-600 hover:bg-purple-500 px-2.5 py-1 rounded-lg font-medium">充值</button>
+      <button onclick="openLedger()" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 px-2.5 py-1 rounded-lg">明细</button>
+      <button id="btnAdminCodes" onclick="document.getElementById('adminCodeModal').classList.remove('hidden')" class="hidden bg-blue-600 hover:bg-blue-500 px-2.5 py-1 rounded-lg">发卡密</button>
+      <button onclick="logoutStudio()" class="bg-slate-800 hover:bg-red-600/80 border border-slate-700 px-2.5 py-1 rounded-lg">退出</button>
+    </div>
+  </header>
+
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 sm:p-6 grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <section class="lg:col-span-4 space-y-4">
+      <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-3">
+        <div class="flex justify-between items-center">
+          <h2 class="font-semibold text-slate-800 text-sm">🚀 创建多智能体交付任务</h2>
+          <span class="text-[11px] text-slate-400">一键预设：</span>
+        </div>
+        <div class="flex flex-wrap gap-1.5 text-[11px]">
+          <button onclick="fillPreset('降噪蓝牙耳机 Pro', '主动降噪48dB、续航40小时、佩戴无感轻盈、通勤降噪神器', '抖音短视频')" class="bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-full">🎧 蓝牙耳机</button>
+          <button onclick="fillPreset('智利车厘子 5斤礼盒', 'JJJ级大果、冷链空运直达、果肉脆甜多汁、坏果包赔', '小红书图文')" class="bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-full">🍒 生鲜车厘子</button>
+          <button onclick="fillPreset('AI 智能便携翻译笔', '支持120种语言离线互译、0.3秒扫描识别、学生出国必备', '朋友圈海报')" class="bg-slate-100 hover:bg-slate-200 px-2.5 py-1 rounded-full">🖊️ AI 翻译笔</button>
+        </div>
+
+        <div class="space-y-2 text-xs">
+          <label class="block text-slate-600 font-medium">商品 / 项目名称</label>
+          <input id="prodName" type="text" value="降噪蓝牙耳机 Pro" class="w-full border rounded-xl px-3 py-2 text-base sm:text-xs" />
+
+          <label class="block text-slate-600 font-medium">核心卖点与业务要求</label>
+          <textarea id="sellPoints" rows="3" class="w-full border rounded-xl px-3 py-2 text-base sm:text-xs">主动降噪48dB、续航40小时、佩戴轻盈无感、适合地铁通勤与办公专注</textarea>
+
+          <label class="block text-slate-600 font-medium">目标交付形式</label>
+          <select id="platformSel" class="w-full border rounded-xl px-3 py-2 text-base sm:text-xs bg-slate-50">
+            <option value="抖音短视频">🎬 抖音短视频（文案 + 4镜分镜脚本 + 竖版主图）</option>
+            <option value="小红书图文">📕 小红书图文（种草正文 + 分镜 + 竖版封面）</option>
+            <option value="朋友圈海报">🖼️ 朋友圈海报（精简文案 + 方版商业海报）</option>
+          </select>
+
+          <label class="flex items-center gap-2 pt-1 text-amber-800 bg-amber-50 border border-amber-200 rounded-xl p-2.5 cursor-pointer">
+            <input id="simViolation" type="checkbox" class="rounded" />
+            <span>演练「违禁词拦截 → 自动打回重写」反思闭环</span>
+          </label>
+        </div>
+
+        <button id="btnRun" onclick="startGenerate()" class="w-full bg-gradient-to-r from-purple-600 to-blue-600 hover:opacity-95 text-white py-2.5 rounded-xl text-sm font-medium shadow">⚡ 启动生成（消耗 5 积分，失败退回）</button>
+      </div>
+
+      <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-2">
+        <div class="font-semibold text-slate-800 text-xs flex justify-between">
+          <span>📚 我的历史交付记录</span>
+          <button onclick="loadHistory()" class="text-blue-600 hover:underline">刷新</button>
+        </div>
+        <div id="historyList" class="space-y-1.5 max-h-56 overflow-y-auto text-xs"></div>
+      </div>
+    </section>
+
+    <section class="lg:col-span-8 space-y-4">
+      <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-2.5">
+        <div class="flex items-center justify-between">
+          <h2 class="font-semibold text-slate-800 text-sm">🤖 Multi-Agent 实时协作与反思轨迹</h2>
+          <span id="runStatusBadge" class="text-xs bg-slate-100 text-slate-600 px-2.5 py-0.5 rounded-full">等待启动</span>
+        </div>
+        <div id="agentLogBox" class="bg-slate-900 text-slate-100 rounded-xl p-3 font-mono text-xs space-y-1.5 min-h-[110px] max-h-48 overflow-y-auto">
+          <div class="text-slate-400">点击左侧「启动生成」，实时查看 4 个智能体协作与反思打回过程...</div>
+        </div>
+      </div>
+
+      <div id="resultPanel" class="hidden space-y-4">
+        <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+          <div class="md:col-span-5 bg-white rounded-2xl border p-4 shadow-sm space-y-2">
+            <div class="flex justify-between items-center text-xs">
+              <span class="font-semibold text-slate-800">🎨 AI 多模态生成海报</span>
+              <span id="posterModelTag" class="text-[10px] bg-purple-100 text-purple-700 px-2 py-0.5 rounded-full">-</span>
+            </div>
+            <img id="posterImg" class="w-full rounded-xl border bg-slate-50 object-cover" />
+            <div id="visualPromptText" class="text-[11px] text-slate-500 bg-slate-50 p-2 rounded-lg font-mono break-words"></div>
+          </div>
+
+          <div class="md:col-span-7 bg-white rounded-2xl border p-4 shadow-sm flex flex-col justify-between space-y-3">
+            <div class="space-y-2">
+              <div class="flex justify-between items-center">
+                <span class="font-semibold text-slate-800 text-sm">📝 合规营销正文</span>
+                <div class="flex gap-2">
+                  <span id="compBadge" class="text-xs px-2 py-0.5 rounded-full bg-emerald-100 text-emerald-700">-</span>
+                  <button onclick="exportMarkdown()" class="text-xs bg-slate-800 text-white px-2.5 py-1 rounded-lg hover:bg-slate-700">📥 导出交付包</button>
+                </div>
+              </div>
+              <div id="copyText" class="text-xs sm:text-sm text-slate-700 whitespace-pre-wrap bg-slate-50 p-3 rounded-xl border max-h-64 overflow-y-auto leading-relaxed"></div>
+            </div>
+            <div id="compFeedback" class="text-xs bg-emerald-50 border border-emerald-200 text-emerald-800 p-2.5 rounded-xl"></div>
+          </div>
+        </div>
+
+        <div class="bg-white rounded-2xl border p-4 shadow-sm space-y-2">
+          <div class="font-semibold text-slate-800 text-sm">🎬 短视频多模态分镜脚本</div>
+          <div class="overflow-x-auto">
+            <table class="min-w-full text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-100 text-slate-700 text-left">
+                  <th class="p-2 border">镜号</th>
+                  <th class="p-2 border">运镜</th>
+                  <th class="p-2 border">画面内容</th>
+                  <th class="p-2 border">口播台词</th>
+                  <th class="p-2 border">AI 视频 Prompt</th>
+                </tr>
+              </thead>
+              <tbody id="storyboardBody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    let studioToken = localStorage.getItem("studio_token") || "";
+    let authMode = "login";
+    let currentData = null;
+
+    const _origFetch = window.fetch.bind(window);
+    window.fetch = async (url, opts = {}) => {
+      if (typeof url === "string" && url.startsWith("/api/") && !url.startsWith("/api/auth/")) {
+        opts.headers = Object.assign({}, opts.headers || {}, {"Authorization": "Bearer " + studioToken});
+      }
+      const res = await _origFetch(url, opts);
+      if (res.status === 401 && typeof url === "string" && url.startsWith("/api/") && !url.startsWith("/api/auth/")) {
+        openStudioModal();
+      }
+      return res;
+    };
+
+    function escapeHtml(str) {
+      return String(str || "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function switchAuthTab(mode) {
+      authMode = mode;
+      document.getElementById("tabLoginBtn").className = mode === "login" ? "flex-1 pb-2.5 border-b-2 border-purple-600 text-purple-600" : "flex-1 pb-2.5 text-slate-400";
+      document.getElementById("tabRegBtn").className = mode === "register" ? "flex-1 pb-2.5 border-b-2 border-purple-600 text-purple-600" : "flex-1 pb-2.5 text-slate-400";
+      document.getElementById("authSubmitBtn").textContent = mode === "login" ? "登录工作台" : "注册并领取 20 积分";
+      document.getElementById("stLoginErr").classList.add("hidden");
+    }
+
+    function openStudioModal() {
+      document.getElementById("studioLoginModal").classList.remove("hidden");
+    }
+
+    function logoutStudio() {
+      localStorage.removeItem("studio_token");
+      studioToken = "";
+      document.getElementById("userBadge").textContent = "👤 -";
+      document.getElementById("creditBal").textContent = "-";
+      document.getElementById("btnAdminCodes").classList.add("hidden");
+      document.getElementById("historyList").innerHTML = "";
+      openStudioModal();
+    }
+
+    async function submitAuth() {
+      const username = document.getElementById("stUser").value.trim();
+      const password = document.getElementById("stPass").value;
+      const err = document.getElementById("stLoginErr");
+      err.classList.add("hidden");
+      const endpoint = authMode === "login" ? "/api/auth/login" : "/api/auth/register";
+      const res = await _origFetch(endpoint, {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({username, password})
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        err.textContent = data.detail || "操作失败";
+        err.classList.remove("hidden");
+        return;
+      }
+      studioToken = data.access_token;
+      localStorage.setItem("studio_token", studioToken);
+      document.getElementById("studioLoginModal").classList.add("hidden");
+      document.getElementById("stPass").value = "";
+      await loadMeAndHistory();
+    }
+
+    async function loadMeAndHistory() {
+      const res = await fetch("/api/billing/me");
+      if (!res.ok) return;
+      const info = await res.json();
+      document.getElementById("userBadge").textContent = `👤 ${info.user.username}`;
+      document.getElementById("creditBal").textContent = info.user.credits;
+      document.getElementById("payHintUser").textContent = info.user.username;
+      document.getElementById("ifdianLink").href = info.ifdian_creator_url || "https://ifdian.net";
+      document.getElementById("btnAdminCodes").classList.toggle("hidden", info.user.role !== "ADMIN");
+      loadHistory();
+    }
+
+    function openRecharge() {
+      document.getElementById("rechargeMsg").classList.add("hidden");
+      document.getElementById("rechargeModal").classList.remove("hidden");
+    }
+
+    function showRechargeMsg(msg, ok) {
+      const el = document.getElementById("rechargeMsg");
+      el.textContent = msg;
+      el.className = `text-xs text-center font-medium py-1 ${ok ? "text-emerald-600" : "text-red-600"}`;
+      el.classList.remove("hidden");
+    }
+
+    async function claimIffdian() {
+      const out_trade_no = document.getElementById("ifdianOrderNo").value.trim();
+      if (!out_trade_no) return showRechargeMsg("请输入爱发电订单号", false);
+      const res = await fetch("/api/billing/claim-ifdian", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({out_trade_no})
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return showRechargeMsg(d.detail || "核销失败", false);
+      document.getElementById("creditBal").textContent = d.credits;
+      document.getElementById("ifdianOrderNo").value = "";
+      showRechargeMsg("✅ " + d.message, true);
+    }
+
+    async function redeemCode() {
+      const code = document.getElementById("redeemInput").value.trim();
+      if (!code) return showRechargeMsg("请输入兑换码", false);
+      const res = await fetch("/api/billing/redeem", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({code})
+      });
+      const d = await res.json().catch(() => ({}));
+      if (!res.ok) return showRechargeMsg(d.detail || "兑换失败", false);
+      document.getElementById("creditBal").textContent = d.credits;
+      document.getElementById("redeemInput").value = "";
+      showRechargeMsg("✅ " + d.message, true);
+    }
+
+    async function openLedger() {
+      const res = await fetch("/api/billing/me");
+      if (!res.ok) return;
+      const info = await res.json();
+      document.getElementById("ledgerList").innerHTML = info.ledger.map(l => `
+        <div class="p-2 rounded-lg border bg-slate-50 flex justify-between items-center">
+          <div>
+            <div class="font-medium text-slate-800">${escapeHtml(l.reason)}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(l.ref_id || "")} · ${escapeHtml(l.created_at.slice(0,19).replace("T"," "))}</div>
+          </div>
+          <div class="text-right">
+            <div class="font-bold ${l.change >= 0 ? 'text-emerald-600' : 'text-rose-600'}">${l.change >= 0 ? '+' + l.change : l.change}</div>
+            <div class="text-[10px] text-slate-400">余额 ${l.balance}</div>
+          </div>
+        </div>
+      `).join("") || "<div class='text-slate-400 text-center py-4'>暂无流水</div>";
+      document.getElementById("ledgerModal").classList.remove("hidden");
+    }
+
+    async function createCodes() {
+      const credits = parseInt(document.getElementById("codeCredits").value || "100", 10);
+      const count = parseInt(document.getElementById("codeCount").value || "3", 10);
+      const res = await fetch("/api/admin/redeem-codes", {
+        method: "POST",
+        headers: {"Content-Type": "application/json"},
+        body: JSON.stringify({credits, count})
+      });
+      const d = await res.json();
+      const box = document.getElementById("generatedCodesBox");
+      box.innerHTML = d.codes.map(c => `<div>${escapeHtml(c)} (${d.credits_each}积分)</div>`).join("");
+      box.classList.remove("hidden");
+    }
+
+    function fillPreset(name, points, plat) {
+      document.getElementById("prodName").value = name;
+      document.getElementById("sellPoints").value = points;
+      document.getElementById("platformSel").value = plat;
+    }
+
+    async function startGenerate() {
+      const btn = document.getElementById("btnRun");
+      btn.disabled = true;
+      btn.textContent = "⏳ 扣费并协同生成中...";
+      document.getElementById("runStatusBadge").textContent = "执行中...";
+      document.getElementById("runStatusBadge").className = "text-xs bg-blue-100 text-blue-700 px-2.5 py-0.5 rounded-full animate-pulse";
+      document.getElementById("agentLogBox").innerHTML = "<div class='text-blue-300'>🚀 已扣减 5 积分，正在启动 LangGraph Multi-Agent...</div>";
+      document.getElementById("resultPanel").classList.add("hidden");
+
+      try {
+        const res = await fetch("/api/generate", {
+          method: "POST",
+          headers: {"Content-Type": "application/json"},
+          body: JSON.stringify({
+            product_name: document.getElementById("prodName").value,
+            selling_points: document.getElementById("sellPoints").value,
+            platform: document.getElementById("platformSel").value,
+            simulate_violation: document.getElementById("simViolation").checked
+          })
+        });
+
+        if (res.status === 402) {
+          const d = await res.json().catch(() => ({}));
+          openRecharge();
+          showRechargeMsg(d.detail || "积分不足，请先充值", false);
+          document.getElementById("runStatusBadge").textContent = "积分不足";
+          return;
+        }
+        if (!res.ok) {
+          const d = await res.json().catch(() => ({}));
+          throw new Error(d.detail || "生成请求失败");
+        }
+
+        const reader = res.body.getReader();
+        const decoder = new TextDecoder();
+        let buffer = "";
+
+        while (true) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          buffer += decoder.decode(value, {stream: true});
+          const events = buffer.split("\n\n");
+          buffer = events.pop();
+
+          for (const rawEvt of events) {
+            if (!rawEvt.startsWith("data: ")) continue;
+            const msg = JSON.parse(rawEvt.slice(6));
+            if (msg.event === "node_update") {
+              renderLogs(msg.logs);
+            } else if (msg.event === "complete") {
+              document.getElementById("creditBal").textContent = msg.credits;
+              renderResult(msg.data, msg.refunded);
+              loadHistory();
+            } else if (msg.event === "error") {
+              if (typeof msg.credits === "number") document.getElementById("creditBal").textContent = msg.credits;
+              document.getElementById("agentLogBox").innerHTML += `<div class="text-red-400">❌ ${escapeHtml(msg.message)}</div>`;
+            }
+          }
+        }
+      } catch (e) {
+        document.getElementById("agentLogBox").innerHTML += `<div class="text-red-400">❌ ${escapeHtml(e.message)}</div>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "⚡ 启动生成（消耗 5 积分，失败退回）";
+      }
+    }
+
+    function renderLogs(logs) {
+      const box = document.getElementById("agentLogBox");
+      box.innerHTML = logs.map(l => `<div>${escapeHtml(l)}</div>`).join("");
+      box.scrollTop = box.scrollHeight;
+    }
+
+    function renderResult(d, refunded = false) {
+      currentData = d;
+      renderLogs(d.agent_logs || []);
+      const suffix = refunded ? " · 生图降级已全额退还5积分" : "";
+      document.getElementById("runStatusBadge").textContent = `完成 (打回 ${d.revision_count} 次${suffix})`;
+      document.getElementById("runStatusBadge").className = "text-xs bg-emerald-100 text-emerald-700 px-2.5 py-0.5 rounded-full";
+      document.getElementById("resultPanel").classList.remove("hidden");
+      document.getElementById("posterImg").src = d.poster_url;
+      document.getElementById("posterModelTag").textContent = d.poster_model || "AI";
+      document.getElementById("visualPromptText").textContent = "Prompt: " + (d.visual_prompt || "");
+      document.getElementById("copyText").textContent = d.marketing_copy || "";
+      document.getElementById("compBadge").textContent = `合规分 ${d.compliance_score}/100`;
+      document.getElementById("compFeedback").textContent = "⚖️ 合规审查结论：" + (d.compliance_feedback || "");
+      document.getElementById("storyboardBody").innerHTML = (d.storyboard || []).map(s => `
+        <tr>
+          <td class="p-2 border font-semibold whitespace-nowrap">${escapeHtml(s.shot)}</td>
+          <td class="p-2 border whitespace-nowrap">${escapeHtml(s.camera)}</td>
+          <td class="p-2 border">${escapeHtml(s.scene)}</td>
+          <td class="p-2 border text-slate-700">${escapeHtml(s.voiceover)}</td>
+          <td class="p-2 border font-mono text-[11px] text-purple-700">${escapeHtml(s.video_prompt)}</td>
+        </tr>
+      `).join("");
+    }
+
+    async function loadHistory() {
+      const res = await fetch("/api/projects");
+      if (!res.ok) return;
+      const list = await res.json();
+      document.getElementById("historyList").innerHTML = list.map(x => `
+        <div onclick="openRun('${x.run_id}')" class="p-2 rounded-lg border bg-slate-50 hover:bg-blue-50 cursor-pointer flex justify-between items-center">
+          <div>
+            <div class="font-medium text-slate-800">${escapeHtml(x.product_name)}</div>
+            <div class="text-[10px] text-slate-400">${escapeHtml(x.platform)} · ${escapeHtml(x.run_id)}</div>
+          </div>
+          <span class="text-blue-600 text-[11px]">查看</span>
+        </div>
+      `).join("") || "<div class='text-slate-400 text-center py-4'>暂无历史记录</div>";
+    }
+
+    async function openRun(rid) {
+      const res = await fetch(`/api/projects/${rid}`);
+      if (res.ok) renderResult(await res.json());
+    }
+
+    function exportMarkdown() {
+      if (!currentData) return;
+      const rows = (currentData.storyboard || []).map(s => `| ${s.shot} | ${s.camera} | ${s.scene} | ${s.voiceover} | ${s.video_prompt} |`).join("\n");
+      const md = `# ${currentData.product_name} - 多模态营销交付包 (${currentData.platform})\n\n## 1. 合规文案 (得分: ${currentData.compliance_score}/100)\n${currentData.marketing_copy}\n\n## 2. 短视频分镜脚本\n| 镜号 | 运镜 | 画面 | 口播 | 视频 Prompt |\n| :--- | :--- | :--- | :--- | :--- |\n${rows}\n\n## 3. 主视觉生图 Prompt\n\`${currentData.visual_prompt}\`\n`;
+      const blob = new Blob([md], {type: "text/markdown;charset=utf-8"});
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${currentData.run_id}_${currentData.product_name}.md`;
+      a.click();
+    }
+
+    if (!studioToken) { openStudioModal(); } else { loadMeAndHistory(); }
+  </script>
+</body>
+</html>
